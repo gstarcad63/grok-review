@@ -27,19 +27,22 @@ const base = {
 
 test('posts to the chat completions endpoint and returns content', async () => {
   let seenUrl = '';
-  let seenAuth = '';
+  let seenHeaders = {};
 
   const result = await chat({
     ...base,
+    sessionId: 'acme-app-pr-5',
     fetchImpl: async (url, init) => {
       seenUrl = url;
-      seenAuth = init.headers.Authorization;
+      seenHeaders = init.headers;
       return jsonResponse(completion('{"summary":"ok","findings":[]}'));
     },
   });
 
   assert.equal(seenUrl, 'https://api.x.ai/v1/chat/completions');
-  assert.equal(seenAuth, 'Bearer test-key');
+  assert.equal(seenHeaders.Authorization, 'Bearer test-key');
+  assert.equal(seenHeaders['User-Agent'], 'grok-review/0.1.0');
+  assert.equal(seenHeaders['x-opencode-session'], 'acme-app-pr-5');
   assert.equal(result.content, '{"summary":"ok","findings":[]}');
   assert.equal(result.usage.prompt_tokens, 10);
 });

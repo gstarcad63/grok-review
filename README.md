@@ -6,7 +6,7 @@ No dependencies. No build step. No checkout. The action reads the diff through t
 
 ## Quick start
 
-1. Create an xAI API key at [console.x.ai](https://console.x.ai) and add it as a repository secret named `XAI_API_KEY`.
+1. Create an xAI API key at [console.x.ai](https://console.x.ai), or an OpenCode Go key in the [OpenCode Console](https://opencode.ai/console). Add it as a repository secret named `XAI_API_KEY` or `OPENCODE_API_KEY`.
 2. Add `.github/workflows/grok-review.yml`:
 
 ```yaml
@@ -31,10 +31,28 @@ jobs:
     steps:
       - uses: <owner>/grok-review@v0.1.0
         with:
-          xai-api-key: ${{ secrets.XAI_API_KEY }}
+          api-key: ${{ secrets.XAI_API_KEY }}
 ```
 
 Replace `<owner>` with the account or organization that hosts this repository. The action is not listed on the Marketplace, so reference the repository directly.
+
+### OpenCode Go
+
+If you already subscribe to OpenCode Go, you can run the action through its OpenAI-compatible endpoint. No xAI key is needed.
+
+1. Create a personal API key in the [OpenCode Console](https://opencode.ai/console).
+2. Add it as a repository secret named `OPENCODE_API_KEY`.
+3. Point the action at Go:
+
+```yaml
+- uses: <owner>/grok-review@v0.1.0
+  with:
+    api-key: ${{ secrets.OPENCODE_API_KEY }}
+    base-url: https://opencode.ai/inference/go/openai/v1
+    model: grok-4.7
+```
+
+The action sends its own `User-Agent` and a stable `x-opencode-session` header per pull request, which Go asks clients to provide. Usage counts against your Go allowance at the published Grok 4.7 rates, $2 per 1M input tokens and $6 per 1M output tokens (checked 2026-12-05). Use a personal key, keep it in a repository secret, and do not share a workflow that exposes it.
 
 ## Example output
 
@@ -75,8 +93,8 @@ Both callers decrement one module-level counter. A failure in one path leaves th
 
 | Input | Default | Description |
 | --- | --- | --- |
-| `xai-api-key` | none | xAI API key. Required in practice. |
-| `model` | `grok-4.3` | Model ID. Check the current list in the xAI docs. |
+| `api-key` | none | Bearer token for the Grok endpoint. Required in practice. |
+| `model` | `grok-4.3` | Model ID. Use `grok-4.7` with OpenCode Go. |
 | `github-token` | `${{ github.token }}` | Token used to read the PR and write the comment. Needs `pull-requests: write`. |
 | `max-diff-chars` | `60000` | Character budget for the diff sent to the model. |
 | `max-files` | `50` | Maximum changed files fetched from the GitHub API. |
@@ -135,6 +153,20 @@ See [SECURITY.md](SECURITY.md) for the full notes, including why `pull_request_t
 - The model sees the diff, not the whole repository. Cross-file findings are limited to what the diff shows.
 - Large PRs are truncated. The comment reports how many files were skipped.
 - A review is advice, not a gate. Enable `fail-on` only after testing it on your repository.
+
+## Test locally
+
+`scripts/live-test.mjs` builds a review from a fixture diff and prints the comment. It needs a key, but no GitHub.
+
+```bash
+API_KEY=... BASE_URL=https://opencode.ai/inference/go/openai/v1 MODEL=grok-4.7 node scripts/live-test.mjs
+```
+
+For xAI, omit `BASE_URL` and `MODEL`:
+
+```bash
+API_KEY=... node scripts/live-test.mjs
+```
 
 ## Development
 

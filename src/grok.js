@@ -1,3 +1,5 @@
+const USER_AGENT = 'grok-review/0.1.0';
+
 function parseRetryAfter(value) {
   if (!value) return null;
 
@@ -26,8 +28,9 @@ export async function chat({
   baseUrl = 'https://api.x.ai/v1',
   model,
   messages,
-  maxTokens = 4096,
+  maxTokens,
   temperature,
+  sessionId,
   timeoutMs = 180000,
   maxRetries = 3,
   fetchImpl = fetch,
@@ -37,7 +40,8 @@ export async function chat({
   if (!model) throw new Error('A model ID is required');
 
   const url = `${String(baseUrl).replace(/\/+$/, '')}/chat/completions`;
-  const payload = { model, messages, max_tokens: maxTokens };
+  const payload = { model, messages };
+  if (Number.isFinite(maxTokens)) payload.max_tokens = maxTokens;
   if (Number.isFinite(temperature)) payload.temperature = temperature;
 
   let lastError;
@@ -52,6 +56,8 @@ export async function chat({
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${apiKey}`,
+          'User-Agent': USER_AGENT,
+          ...(sessionId ? { 'x-opencode-session': sessionId } : {}),
         },
         body: JSON.stringify(payload),
         signal: controller.signal,

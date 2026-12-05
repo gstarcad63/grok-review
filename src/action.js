@@ -91,9 +91,9 @@ async function reviewPullRequest() {
     return;
   }
 
-  const apiKey = getInput('xai-api-key');
+  const apiKey = getInput('api-key');
   if (!apiKey) {
-    throw new Error('The xai-api-key input is empty. Add XAI_API_KEY as a repository secret.');
+    throw new Error('The api-key input is empty. Add XAI_API_KEY or OPENCODE_API_KEY as a repository secret.');
   }
 
   const repoFullName = process.env.GITHUB_REPOSITORY ?? '';
@@ -109,6 +109,9 @@ async function reviewPullRequest() {
 
   const model = getInput('model') || 'grok-4.3';
   const baseUrl = getInput('base-url') || 'https://api.x.ai/v1';
+  const sessionId = /opencode\.ai/i.test(baseUrl)
+    ? `grok-review-${owner}-${repo}-${pr.number}`.replace(/[^a-zA-Z0-9_.-]/g, '-')
+    : '';
   const language = getInput('language') || 'en';
   const extraInstructions = getInput('extra-instructions');
   const commentOnClean = getBoolInput('comment-on-clean', true);
@@ -159,7 +162,7 @@ async function reviewPullRequest() {
     extraInstructions,
   });
 
-  const result = await chat({ apiKey, baseUrl, model, messages });
+  const result = await chat({ apiKey, baseUrl, model, messages, sessionId });
   const parsed = parseReview(result.content);
   const findings = parsed.findings.filter((finding) => meetsThreshold(finding.severity, threshold));
 

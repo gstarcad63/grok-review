@@ -7,11 +7,11 @@ branding:
   color: purple
 
 inputs:
-  xai-api-key:
-    description: xAI API key from https://console.x.ai
+  api-key:
+    description: Bearer token for the Grok endpoint. Use an xAI key, or an OpenCode Go key with base-url set.
     required: false
   model:
-    description: Grok model ID (see https://docs.x.ai/docs/models)
+    description: Grok model ID, for example grok-4.3 on xAI or grok-4.7 on OpenCode Go
     required: false
     default: grok-4.3
   github-token:
@@ -51,7 +51,7 @@ inputs:
     required: false
     default: ""
   base-url:
-    description: xAI API base URL
+    description: OpenAI-compatible Grok base URL. Use https://opencode.ai/inference/go/openai/v1 for OpenCode Go.
     required: false
     default: https://api.x.ai/v1
   fail-on-error:

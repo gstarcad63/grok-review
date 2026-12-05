@@ -32,7 +32,7 @@ test('runs the action end to end against a fake GitHub and xAI', async () => {
   fs.writeFileSync(outputPath, '');
 
   const env = {
-    'INPUT_XAI-API-KEY': 'test-key',
+    'INPUT_API-KEY': 'test-key',
     'INPUT_GITHUB-TOKEN': 'test-token',
     GITHUB_REPOSITORY: 'acme/app',
     GITHUB_EVENT_PATH: eventPath,

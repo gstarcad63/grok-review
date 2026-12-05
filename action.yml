@@ -1,0 +1,72 @@
+name: Grok PR Review
+description: AI code review for pull requests, powered by Grok (xAI)
+author: zsh
+
+branding:
+  icon: message-square
+  color: purple
+
+inputs:
+  xai-api-key:
+    description: xAI API key from https://console.x.ai
+    required: false
+  model:
+    description: Grok model ID (see https://docs.x.ai/docs/models)
+    required: false
+    default: grok-4.3
+  github-token:
+    description: Token used to read the pull request and post the review comment
+    required: false
+    default: ${{ github.token }}
+  max-diff-chars:
+    description: Maximum number of diff characters sent to the model
+    required: false
+    default: "60000"
+  max-files:
+    description: Maximum number of changed files fetched from the GitHub API
+    required: false
+    default: "50"
+  ignore:
+    description: Comma-separated glob patterns to leave out of the diff
+    required: false
+    default: "package-lock.json, pnpm-lock.yaml, yarn.lock, Cargo.lock, poetry.lock, go.sum, composer.lock, *.min.js, *.min.css, *.map, *.snap, dist/**, build/**, vendor/**, node_modules/**"
+  severity-threshold:
+    description: Minimum severity to include in the comment (critical, high, medium, low)
+    required: false
+    default: low
+  fail-on:
+    description: Exit non-zero when a finding at or above this severity exists (none disables)
+    required: false
+    default: "none"
+  comment-on-clean:
+    description: Post a short comment when no issues are found
+    required: false
+    default: "true"
+  language:
+    description: Language used for the review prose, for example en or zh-CN
+    required: false
+    default: en
+  extra-instructions:
+    description: Extra review instructions appended to the prompt
+    required: false
+    default: ""
+  base-url:
+    description: xAI API base URL
+    required: false
+    default: https://api.x.ai/v1
+  fail-on-error:
+    description: Fail the job when the action itself errors
+    required: false
+    default: "false"
+
+outputs:
+  findings:
+    description: Number of findings in the posted review
+  verdict:
+    description: One of clean, findings, or skipped
+  comment-url:
+    description: URL of the review comment, when one was posted
+
+runs:
+  using: node24
+  main: index.js

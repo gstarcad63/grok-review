@@ -29,12 +29,12 @@ jobs:
     if: github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     steps:
-      - uses: <owner>/grok-review@v0.1.0
+      - uses: gstarcad63/grok-review@v0.1.0
         with:
           api-key: ${{ secrets.XAI_API_KEY }}
 ```
 
-Replace `<owner>` with the account or organization that hosts this repository. The action is not listed on the Marketplace, so reference the repository directly.
+The action is not listed on the Marketplace, so reference the repository directly.
 
 ### OpenCode Go
 
@@ -45,7 +45,7 @@ If you already subscribe to OpenCode Go, you can run the action through its Open
 3. Point the action at Go:
 
 ```yaml
-- uses: <owner>/grok-review@v0.1.0
+- uses: gstarcad63/grok-review@v0.1.0
   with:
     api-key: ${{ secrets.OPENCODE_API_KEY }}
     base-url: https://opencode.ai/inference/go/openai/v1

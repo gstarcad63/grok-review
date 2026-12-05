@@ -29,11 +29,13 @@ test('builds one diff and reports ignored and binary files', () => {
   assert.match(diff.text, /src\/app\.js/);
   assert.doesNotMatch(diff.text, /package-lock/);
   assert.equal(diff.included.length, 1);
+  assert.deepEqual([...diff.included[0].newLines], [1]);
   assert.deepEqual(
     diff.skipped.map((item) => item.filename),
     ['package-lock.json', 'logo.png'],
   );
   assert.equal(diff.skipped[1].reason, 'binary or too large');
+  assert.ok(diff.skipped.every((item) => !('newLines' in item)));
 });
 
 test('truncates a single large patch', () => {
@@ -74,6 +76,52 @@ test('returns an empty diff when nothing is reviewable', () => {
 
   assert.equal(diff.chars, 0);
   assert.equal(diff.included.length, 0);
+});
+
+test('collects new-side lines across multiple hunks', () => {
+  const patch = [
+    '@@ -1,3 +1,4 @@',
+    ' context',
+    '-old',
+    '+new',
+    '+added',
+    ' context2',
+    '@@ -10,2 +11,3 @@',
+    ' ctx',
+    '+new2',
+    ' ctx2',
+  ].join('\n');
+
+  const diff = buildDiffContext([file('multi.js', patch)], { maxChars: 5000 });
+
+  assert.deepEqual(
+    [...diff.included[0].newLines].sort((a, b) => a - b),
+    [1, 2, 3, 4, 11, 12, 13],
+  );
+});
+
+test('records no new-side lines for a deletion-only hunk', () => {
+  const diff = buildDiffContext(
+    [file('gone.js', '@@ -5,2 +5,0 @@\n-a\n-b')],
+    { maxChars: 5000 },
+  );
+
+  assert.equal(diff.included[0].newLines.size, 0);
+});
+
+test('only includes new-side lines inside a truncated patch prefix', () => {
+  const patch = '@@ -1,3 +1,6 @@\n context\n+one\n+two\n+three\n+four\n+five\n';
+  const cut = patch.indexOf('+three');
+
+  const diff = buildDiffContext(
+    [file('truncated.js', patch)],
+    { perFileChars: cut, maxChars: 5000 },
+  );
+
+  assert.equal(diff.included[0].truncated, true);
+  assert.deepEqual([...diff.included[0].newLines].sort((a, b) => a - b), [1, 2, 3]);
+  assert.equal(diff.included[0].newLines.has(4), false);
+  assert.equal(diff.included[0].newLines.has(5), false);
 });
 
 test('keeps file stats for the comment footer', () => {

@@ -13,7 +13,14 @@ import { GitHubClient } from './github.js';
 import { buildDiffContext } from './diff.js';
 import { buildMessages } from './prompt.js';
 import { chat } from './grok.js';
-import { parseReview, renderComment, findStickyComment } from './review.js';
+import {
+  INLINE_MARKER,
+  findStickyComment,
+  groupInlineFindings,
+  parseReview,
+  renderComment,
+  renderInlineComment,
+} from './review.js';
 import { isSeverity, meetsThreshold } from './severity.js';
 
 const DEFAULT_IGNORE = [
@@ -115,6 +122,7 @@ async function reviewPullRequest() {
   const language = getInput('language') || 'en';
   const extraInstructions = getInput('extra-instructions');
   const commentOnClean = getBoolInput('comment-on-clean', true);
+  const inlineComments = getBoolInput('inline-comments', false);
 
   const maxDiffChars = getIntInput('max-diff-chars', {
     defaultValue: 60000,
@@ -171,20 +179,79 @@ async function reviewPullRequest() {
     ? `${serverUrl}/${repoFullName}/actions/runs/${process.env.GITHUB_RUN_ID}`
     : '';
 
+  const headSha = pull.head?.sha ?? pr.head?.sha ?? '';
+  const comments = await client.listIssueComments(pr.number);
+  const existing = findStickyComment(comments);
+
+  let inlinePosted = 0;
+  let inlineSkipped = 0;
+
+  if (inlineComments) {
+    const { groups, skipped: skippedInline } = groupInlineFindings(findings, diff.included);
+    inlineSkipped = skippedInline;
+
+    const author = existing?.user?.login ?? '';
+    let stale = [];
+    if (author) {
+      try {
+        const reviewComments = await client.listReviewComments(pr.number);
+        stale = reviewComments.filter(
+          (comment) => comment.body?.includes(INLINE_MARKER) && comment.user?.login === author,
+        );
+      } catch (err) {
+        warning(`Could not list inline comments: ${err?.message ?? err}`);
+      }
+    }
+
+    let posted = false;
+    if (groups.length > 0) {
+      if (!headSha) {
+        warning('Could not post inline comments: the pull request head SHA is missing.');
+      } else {
+        try {
+          await client.createReview(pr.number, {
+            commitId: headSha,
+            body: INLINE_MARKER,
+            comments: groups.map((group) => ({
+              path: group.path,
+              line: group.line,
+              side: 'RIGHT',
+              body: renderInlineComment(group.findings),
+            })),
+          });
+          inlinePosted = groups.length;
+          posted = true;
+        } catch (err) {
+          warning(`Could not post inline comments: ${err?.message ?? err}`);
+        }
+      }
+    }
+
+    if (groups.length === 0 || posted) {
+      for (const comment of stale) {
+        try {
+          await client.deleteReviewComment(comment.id);
+        } catch (err) {
+          warning(`Could not delete inline comment ${comment.id}: ${err?.message ?? err}`);
+        }
+      }
+    }
+  }
+
   const meta = {
     model: result.model || model,
     owner,
     repo,
-    headSha: pull.head?.sha ?? pr.head?.sha ?? '',
+    headSha,
     serverUrl,
     runUrl,
     reviewedFiles: diff.included.length,
     diffChars: diff.chars,
     skippedFiles: diff.skipped.length,
+    inlinePosted,
+    inlineSkipped,
   };
 
-  const comments = await client.listIssueComments(pr.number);
-  const existing = findStickyComment(comments);
   const shouldComment = findings.length > 0 || commentOnClean || Boolean(existing);
 
   let commentUrl = '';

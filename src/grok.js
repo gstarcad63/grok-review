@@ -1,4 +1,4 @@
-const USER_AGENT = 'grok-review/0.1.0';
+const USER_AGENT = 'grok-review/0.2.0';
 
 function parseRetryAfter(value) {
   if (!value) return null;

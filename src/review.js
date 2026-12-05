@@ -1,6 +1,7 @@
 import { normalizeSeverity } from './severity.js';
 
 export const MARKER = '<!-- grok-review -->';
+export const INLINE_MARKER = '<!-- grok-review-inline -->';
 
 const MAX_COMMENT_CHARS = 60000;
 
@@ -153,6 +154,56 @@ function clamp(text, max = MAX_COMMENT_CHARS) {
   return `${text.slice(0, max - 80)}\n\n_review truncated to fit GitHub's comment limit_`;
 }
 
+export function groupInlineFindings(findings, included) {
+  const byPath = new Map();
+  for (const file of included ?? []) {
+    if (file?.filename) byPath.set(file.filename, file);
+  }
+
+  const groups = [];
+  const byKey = new Map();
+  let skipped = 0;
+
+  for (const finding of findings ?? []) {
+    const file = byPath.get(finding?.file);
+    if (!file || !finding.line || !file.newLines?.has(finding.line)) {
+      skipped += 1;
+      continue;
+    }
+
+    const key = `${finding.file}:${finding.line}`;
+    let group = byKey.get(key);
+    if (!group) {
+      group = { path: finding.file, line: finding.line, findings: [] };
+      byKey.set(key, group);
+      groups.push(group);
+    }
+    group.findings.push(finding);
+  }
+
+  return { groups, skipped };
+}
+
+export function renderInlineComment(findings) {
+  const lines = [INLINE_MARKER, ''];
+
+  for (const finding of findings) {
+    lines.push(
+      `#### ${SEVERITY_BADGE[finding.severity]} ${finding.severity}: ${escapeHtml(finding.title)}`,
+      '',
+    );
+    if (finding.detail) lines.push(escapeHtml(finding.detail), '');
+    if (finding.suggestion) lines.push(`**Suggested fix:** ${escapeHtml(finding.suggestion)}`, '');
+  }
+
+  return clamp(lines.join('\n'));
+}
+
+function appendInlineFooter(lines, inlinePosted, inlineSkipped) {
+  if (inlinePosted) lines.push(`<sub>${inlinePosted} inline comment(s) posted</sub>`);
+  if (inlineSkipped) lines.push(`<sub>${inlineSkipped} finding(s) could not be placed inline</sub>`);
+}
+
 export function renderComment({ review, meta }) {
   const { summary, findings } = review;
   const {
@@ -161,6 +212,8 @@ export function renderComment({ review, meta }) {
     reviewedFiles = 0,
     diffChars = 0,
     skippedFiles = 0,
+    inlinePosted = 0,
+    inlineSkipped = 0,
   } = meta;
 
   const lines = [MARKER, ''];
@@ -175,6 +228,7 @@ export function renderComment({ review, meta }) {
     if (skippedFiles) {
       lines.push(`<sub>${skippedFiles} file(s) skipped (ignored, binary, or over budget)</sub>`);
     }
+    appendInlineFooter(lines, inlinePosted, inlineSkipped);
     return clamp(lines.join('\n'));
   }
 
@@ -210,6 +264,7 @@ export function renderComment({ review, meta }) {
   if (skippedFiles) {
     lines.push('', `<sub>${skippedFiles} file(s) skipped (ignored, binary, or over budget)</sub>`);
   }
+  appendInlineFooter(lines, inlinePosted, inlineSkipped);
 
   return clamp(lines.join('\n'));
 }

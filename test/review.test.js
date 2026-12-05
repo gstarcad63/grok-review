@@ -3,9 +3,12 @@ import assert from 'node:assert/strict';
 
 import {
   MARKER,
+  INLINE_MARKER,
   extractJson,
+  groupInlineFindings,
   parseReview,
   renderComment,
+  renderInlineComment,
   findStickyComment,
 } from '../src/review.js';
 
@@ -161,6 +164,99 @@ test('clamps comments to GitHub size limits', () => {
 
   assert.ok(body.length <= 60000, `comment was ${body.length} chars`);
   assert.match(body, /truncated/);
+});
+
+test('groups inline findings by file and line inside the reviewed diff', () => {
+  const included = [
+    { filename: 'src/pay.js', newLines: new Set([2, 10]) },
+    { filename: 'src/ui.js', newLines: new Set([3]) },
+  ];
+  const findings = [
+    { file: 'src/pay.js', line: 2, title: 'first' },
+    { file: 'src/pay.js', line: 2, title: 'second' },
+    { file: 'src/pay.js', line: 99, title: 'outside' },
+    { file: 'src/missing.js', line: 2, title: 'missing file' },
+    { file: 'src/ui.js', line: null, title: 'missing line' },
+    { file: 'src/ui.js', line: 3, title: 'third' },
+  ];
+
+  const { groups, skipped } = groupInlineFindings(findings, included);
+
+  assert.equal(skipped, 3);
+  assert.equal(groups.length, 2);
+  assert.deepEqual(groups[0], {
+    path: 'src/pay.js',
+    line: 2,
+    findings: [findings[0], findings[1]],
+  });
+  assert.deepEqual(groups[1], {
+    path: 'src/ui.js',
+    line: 3,
+    findings: [findings[5]],
+  });
+});
+
+test('renders an inline comment with a marker and escaped prose', () => {
+  const body = renderInlineComment([
+    {
+      severity: 'high',
+      title: 'a <b> & c',
+      detail: '<script>alert(1)</script>',
+      suggestion: 'use <safe>',
+    },
+    { severity: 'low', title: 'second', detail: 'details', suggestion: '' },
+  ]);
+
+  assert.ok(body.startsWith(INLINE_MARKER));
+  assert.match(body, /🟠 high/);
+  assert.match(body, /a &lt;b&gt; &amp; c/);
+  assert.match(body, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
+  assert.doesNotMatch(body, /<script>/);
+  assert.match(body, /\*\*Suggested fix:\*\* use &lt;safe&gt;/);
+  assert.match(body, /🔵 low/);
+});
+
+test('clamps inline comments to GitHub size limits', () => {
+  const body = renderInlineComment([
+    { severity: 'low', title: 't', detail: 'x'.repeat(70000), suggestion: '' },
+  ]);
+
+  assert.ok(body.length <= 60000, `inline comment was ${body.length} chars`);
+  assert.ok(body.startsWith(INLINE_MARKER));
+  assert.match(body, /truncated/);
+});
+
+test('renders inline footer counts only when nonzero', () => {
+  const review = { summary: '', findings: [] };
+  const base = renderComment({ review, meta });
+
+  assert.doesNotMatch(base, /inline comment/);
+  assert.equal(
+    renderComment({ review, meta: { ...meta, inlinePosted: 0, inlineSkipped: 0 } }),
+    base,
+  );
+
+  const findings = parseReview(JSON.stringify(sample));
+  assert.equal(
+    renderComment({
+      review: findings,
+      meta: { ...meta, inlinePosted: 0, inlineSkipped: 0 },
+    }),
+    renderComment({ review: findings, meta }),
+  );
+
+  const withCounts = renderComment({
+    review,
+    meta: { ...meta, inlinePosted: 2, inlineSkipped: 1 },
+  });
+  assert.match(withCounts, /<sub>2 inline comment\(s\) posted<\/sub>/);
+  assert.match(withCounts, /<sub>1 finding\(s\) could not be placed inline<\/sub>/);
+
+  const withFindings = renderComment({
+    review: parseReview(JSON.stringify(sample)),
+    meta: { ...meta, inlinePosted: 1, inlineSkipped: 0 },
+  });
+  assert.match(withFindings, /<sub>1 inline comment\(s\) posted<\/sub>/);
 });
 
 test('findStickyComment returns the most recent marked comment', () => {

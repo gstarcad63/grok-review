@@ -75,6 +75,23 @@ export class GitHubClient {
     return this.paginate(`/repos/${this.owner}/${this.repo}/issues/${number}/comments`, 300);
   }
 
+  listReviewComments(number) {
+    return this.paginate(`/repos/${this.owner}/${this.repo}/pulls/${number}/comments`, 300);
+  }
+
+  createReview(number, { commitId, body, comments }) {
+    return this.request(`/repos/${this.owner}/${this.repo}/pulls/${number}/reviews`, {
+      method: 'POST',
+      body: { commit_id: commitId, body, event: 'COMMENT', comments },
+    });
+  }
+
+  deleteReviewComment(commentId) {
+    return this.request(`/repos/${this.owner}/${this.repo}/pulls/comments/${commentId}`, {
+      method: 'DELETE',
+    });
+  }
+
   createComment(number, body) {
     return this.request(`/repos/${this.owner}/${this.repo}/issues/${number}/comments`, {
       method: 'POST',

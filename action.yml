@@ -42,6 +42,10 @@ inputs:
     description: Post a short comment when no issues are found
     required: false
     default: "true"
+  inline-comments:
+    description: Post findings on new-side diff lines as inline review comments
+    required: false
+    default: "false"
   language:
     description: Language used for the review prose, for example en or zh-CN
     required: false

@@ -1,8 +1,8 @@
 # grok-review
 
-A GitHub Action that reviews a pull request with Grok and posts one prioritized comment.
+A GitHub Action that reviews a pull request with Grok and posts one prioritized summary comment. Inline review comments are opt-in.
 
-No dependencies. No build step. No checkout. The action reads the diff through the GitHub API, sends it to `api.x.ai`, validates the returned JSON, and keeps one comment up to date as the pull request changes.
+No dependencies. No build step. No checkout. The action reads the diff through the GitHub API, sends it to `api.x.ai`, validates the returned JSON, and keeps one summary comment up to date as the pull request changes.
 
 ## Quick start
 
@@ -29,7 +29,7 @@ jobs:
     if: github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     steps:
-      - uses: gstarcad63/grok-review@v0.1.0
+      - uses: gstarcad63/grok-review@v0.2.0
         with:
           api-key: ${{ secrets.XAI_API_KEY }}
 ```
@@ -45,7 +45,7 @@ If you already subscribe to OpenCode Go, you can run the action through its Open
 3. Point the action at Go:
 
 ```yaml
-- uses: gstarcad63/grok-review@v0.1.0
+- uses: gstarcad63/grok-review@v0.2.0
   with:
     api-key: ${{ secrets.OPENCODE_API_KEY }}
     base-url: https://opencode.ai/inference/go/openai/v1
@@ -53,6 +53,17 @@ If you already subscribe to OpenCode Go, you can run the action through its Open
 ```
 
 The action sends its own `User-Agent` and a stable `x-opencode-session` header per pull request, which Go asks clients to provide. Usage counts against your Go allowance at the published Grok 4.7 rates, $2 per 1M input tokens and $6 per 1M output tokens (checked 2026-12-05). Use a personal key, keep it in a repository secret, and do not share a workflow that exposes it.
+
+## Inline comments
+
+Set `inline-comments: true` to post findings as inline review comments when the finding lands on a new-side line in the reviewed diff. The sticky summary stays the single source of truth. Findings without a line, outside the diff, or past a truncation point stay in the summary only. Each successful run removes the bot's previous inline comments so they do not pile up. The default is `false`.
+
+```yaml
+- uses: gstarcad63/grok-review@v0.2.0
+  with:
+    api-key: ${{ secrets.XAI_API_KEY }}
+    inline-comments: true
+```
 
 ## Example output
 
@@ -102,6 +113,7 @@ Both callers decrement one module-level counter. A failure in one path leaves th
 | `severity-threshold` | `low` | Lowest severity included in the comment. |
 | `fail-on` | `none` | Fail the job when a finding at or above this severity exists. |
 | `comment-on-clean` | `true` | Post a short comment when nothing is found. |
+| `inline-comments` | `false` | Post findings on new-side diff lines as inline review comments. |
 | `language` | `en` | Language for the review prose, for example `zh-CN`. |
 | `extra-instructions` | empty | Extra review instructions appended to the prompt. |
 | `base-url` | `https://api.x.ai/v1` | xAI API base URL. |
@@ -122,8 +134,9 @@ Both callers decrement one module-level counter. A failure in one path leaves th
 3. Drop lockfiles, generated files, binaries, and ignored paths. Cap each patch and the total diff size.
 4. Ask Grok for a JSON review with severity, file, line, detail, and a suggested fix.
 5. Validate the JSON, drop unknown severities and low-confidence duplicates, sort by severity.
-6. Create or update one comment marked `<!-- grok-review -->`.
-7. Optionally fail the job when a finding reaches `fail-on`.
+6. Create or update one summary comment marked `<!-- grok-review -->`.
+7. With `inline-comments: true`, post findings that fall on a new-side line in the reviewed diff as one review, then delete the bot's previous inline comments.
+8. Optionally fail the job when a finding reaches `fail-on`.
 
 ## Design notes
 
@@ -131,7 +144,7 @@ Both callers decrement one module-level counter. A failure in one path leaves th
 
 **No checkout.** The action never runs repository code. The runner stays clean and untrusted branches never execute.
 
-**One sticky comment.** Review noise is the main failure mode of AI review bots. This action updates a single comment instead of adding one per push.
+**One sticky summary.** Review noise is the main failure mode of AI review bots. This action updates a single summary comment instead of adding one per push. Inline comments are opt-in, and each successful run replaces the bot's previous inline comments so they do not accumulate.
 
 **Fail open by default.** An xAI outage leaves the check green. Set `fail-on-error: true` if a missing review should block merges.
 
@@ -149,7 +162,7 @@ See [SECURITY.md](SECURITY.md) for the full notes, including why `pull_request_t
 
 ## Limitations
 
-- Summary comment only. Inline comments are on the roadmap.
+- Inline comments are limited to new-side lines present in the reviewed diff. Findings on truncated lines or in skipped files appear only in the summary.
 - The model sees the diff, not the whole repository. Cross-file findings are limited to what the diff shows.
 - Large PRs are truncated. The comment reports how many files were skipped.
 - A review is advice, not a gate. Enable `fail-on` only after testing it on your repository.
@@ -176,11 +189,10 @@ npm test
 
 Node 20 or newer. There is nothing to install.
 
-The test suite covers glob matching, diff budgeting, JSON extraction, API retries, rendering, and one end-to-end run of the action with fake GitHub and xAI servers.
+The test suite covers glob matching, diff budgeting, JSON extraction, API retries, rendering, and two end-to-end runs of the action with fake GitHub and xAI servers.
 
 ## Roadmap
 
-- Inline comments mapped to diff hunks.
 - `.grok-review.yml` for per-repository settings.
 - Incremental review of only the new commits on `synchronize`.
 - A small public benchmark of review quality.
